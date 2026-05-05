@@ -1,65 +1,127 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+
+type DispatchResponse =
+  | {
+      kind: "tool_call";
+      toolName: string;
+      toolArgs: Record<string, any>;
+      toolResult: any;
+      chatter: string | null;
+      usage: { input_tokens: number; output_tokens: number };
+    }
+  | {
+      kind: "text";
+      text: string;
+      usage: { input_tokens: number; output_tokens: number };
+    }
+  | { kind: "empty" }
+  | { error: string };
 
 export default function Home() {
+  const [input, setInput] = useState("");
+  const [response, setResponse] = useState<DispatchResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit() {
+    if (!input.trim()) return;
+    setLoading(true);
+    setResponse(null);
+    try {
+      const res = await fetch("/api/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userInput: input }),
+      });
+      const data = await res.json();
+      setResponse(data);
+    } catch (err: any) {
+      setResponse({ error: err.message });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <main className="min-h-screen bg-gray-50 px-4 py-8">
+      <div className="mx-auto max-w-2xl">
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">
+          Ops Copilot
+        </h1>
+        <p className="text-gray-600 mb-6">
+          Ask about metrics, riders, complaints, or schedule meetings. Claude picks the right tool.
+        </p>
+
+        <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
+          <textarea
+            className="w-full border border-gray-300 rounded-md p-3 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            rows={3}
+            placeholder="e.g. What was our cancellation rate this week?"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSubmit();
+            }}
+          />
+          <div className="flex justify-between items-center mt-3">
+            <span className="text-xs text-gray-400">Cmd+Enter to send</span>
+            <button
+              onClick={handleSubmit}
+              disabled={loading || !input.trim()}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {loading ? "Thinking..." : "Send"}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+
+        {response && (
+          <div className="bg-white rounded-lg shadow-sm p-4">
+            {"error" in response ? (
+              <div className="text-red-600">Error: {response.error}</div>
+            ) : response.kind === "tool_call" ? (
+              <>
+                <div className="text-sm text-gray-500 mb-2">
+                  Claude chose tool:{" "}
+                  <span className="font-mono text-blue-700">
+                    {response.toolName}
+                  </span>
+                </div>
+                {response.chatter && (
+                  <div className="italic text-gray-500 mb-3 text-sm">
+                    "{response.chatter}"
+                  </div>
+                )}
+                <div className="text-xs text-gray-500 mb-1">Arguments:</div>
+                <pre className="bg-gray-100 rounded p-2 text-xs overflow-x-auto mb-3">
+                  {JSON.stringify(response.toolArgs, null, 2)}
+                </pre>
+                <div className="text-xs text-gray-500 mb-1">Result:</div>
+                <pre className="bg-gray-100 rounded p-2 text-xs overflow-x-auto">
+                  {JSON.stringify(response.toolResult, null, 2)}
+                </pre>
+                <div className="text-xs text-gray-400 mt-3">
+                  {response.usage.input_tokens} in /{" "}
+                  {response.usage.output_tokens} out tokens
+                </div>
+              </>
+            ) : response.kind === "text" ? (
+              <>
+                <div className="text-gray-800 whitespace-pre-wrap">
+                  {response.text}
+                </div>
+                <div className="text-xs text-gray-400 mt-3">
+                  {response.usage.input_tokens} in /{" "}
+                  {response.usage.output_tokens} out tokens
+                </div>
+              </>
+            ) : (
+              <div className="text-gray-500">No response.</div>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
   );
 }
